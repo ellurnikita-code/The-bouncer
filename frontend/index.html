@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Bouncer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --line: #e4e8ee;
+      --text: #171b22;
+      --muted: #667085;
+      --accent: #2456d6;
+      --accent-soft: #e8efff;
+      --good: #15803d;
+      --warn: #b45309;
+      --danger: #b42318;
+      --track: #eef1f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 28px 20px 60px; background: var(--bg); color: var(--text);
+      font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 1120px; margin: 0 auto; }
+
+    /* Header */
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 16px; flex-wrap: wrap; margin-bottom: 22px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 9px; background: var(--accent);
+      display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 16px;
+    }
+    h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+    .subtitle { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
+    .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      font: inherit; font-size: 13px; font-weight: 550; padding: 8px 14px; border-radius: 8px;
+      cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: #fff;
+      transition: background .15s, box-shadow .15s;
+    }
+    button:hover { background: #1d47b5; }
+    button:focus-visible { outline: 3px solid #b9ccfa; outline-offset: 2px; }
+    button:disabled { opacity: .55; cursor: wait; }
+    button.secondary { background: var(--surface); color: var(--text); border-color: var(--line); }
+    button.secondary:hover { background: #f8fafc; }
+    button.approve { background: var(--good); border-color: var(--good); }
+    button.approve:hover { background: #116b33; }
+    button.reject { background: var(--surface); color: var(--danger); border-color: #f0c9c5; }
+    button.reject:hover { background: #fef3f2; }
+
+    .notice {
+      display: flex; align-items: center; gap: 8px; margin: 0 0 20px; padding: 10px 14px;
+      background: var(--accent-soft); color: #1e3f96; border-radius: 8px; font-size: 13px;
+    }
+
+    /* Summary tiles */
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .tile {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+      padding: 18px 18px 16px; position: relative; overflow: hidden;
+    }
+    .tile::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--accent); }
+    .tile.warn::before { background: var(--warn); }
+    .tile.danger::before { background: var(--danger); }
+    .tile.good::before { background: var(--good); }
+    .figure { font-size: 30px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .label { color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+    /* Panels */
+    .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; margin-top: 14px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    }
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+      padding: 16px 18px 6px;
+    }
+    .panel-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+    .panel-head span { color: var(--muted); font-size: 12px; }
+    .panel-body { padding: 8px 18px 18px; }
+
+    /* Bar chart */
+    .bars { display: grid; gap: 12px; margin-top: 8px; }
+    .bar-row { display: grid; grid-template-columns: 110px 1fr 44px; align-items: center; gap: 12px; font-size: 13px; }
+    .bar-name { color: var(--text); text-transform: capitalize; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar-track { height: 12px; background: var(--track); border-radius: 99px; overflow: hidden; }
+    .bar-fill {
+      height: 100%; width: 0; border-radius: 99px; background: var(--accent);
+      transition: width .7s cubic-bezier(.2,.7,.2,1);
+    }
+    .bar-value { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .empty { color: var(--muted); font-size: 13px; padding: 24px 0; text-align: center; }
+
+    /* Stacked risk bar */
+    .stack { display: flex; height: 16px; border-radius: 99px; overflow: hidden; background: var(--track); margin: 10px 0 14px; }
+    .stack span { height: 100%; transition: width .7s cubic-bezier(.2,.7,.2,1); }
+    .legend { display: grid; gap: 10px; }
+    .legend-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .legend-key { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .legend-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* Approval cards */
+    .action {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 20px;
+      padding: 16px 18px; border-top: 1px solid var(--line);
+    }
+    .action:first-child { border-top: 0; }
+    .action-main { min-width: 0; }
+    .action-title { font-weight: 600; margin: 6px 0 2px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .preview {
+      margin: 10px 0; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--line);
+      border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px;
+    }
+    .tag {
+      display: inline-block; padding: 2px 9px; margin-right: 6px; border-radius: 99px;
+      font-size: 12px; font-weight: 550; background: #f1f3f6; color: #3f4754; text-transform: capitalize;
+    }
+    .tag.low { background: #ecfdf3; color: var(--good); }
+    .tag.medium { background: #fffaeb; color: var(--warn); }
+    .tag.high { background: #fef3f2; color: var(--danger); }
+    .status { font-weight: 550; }
+    .status.done { color: var(--good); }
+    .status.failed, .status.rejected { color: var(--danger); }
+    .status.pending { color: var(--warn); }
+
+    /* Secret game */
+    #secret-game-button[hidden], #secret-game[hidden] { display: none; }
+    .game-board {
+      display: grid; grid-template-columns: repeat(3, 64px); gap: 6px; justify-content: center;
+      margin: 16px auto;
+    }
+    .game-cell {
+      width: 64px; height: 64px; padding: 0; font-size: 26px; font-weight: 700;
+      background: var(--surface); color: var(--accent); border: 1px solid var(--line);
+    }
+    .game-cell:hover { background: var(--accent-soft); }
+    .game-status { text-align: center; min-height: 24px; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 11px 14px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-weight: 550; font-size: 12px; background: #fafbfc; border-top: 0; }
+    .section-title { margin: 26px 2px 10px; font-size: 15px; font-weight: 650; }
+
+    #toast {
+      display: none; position: fixed; right: 20px; bottom: 20px; max-width: min(420px, 90vw);
+      padding: 13px 16px; border-radius: 10px; background: #171b22; color: #fff;
+      box-shadow: 0 10px 30px #0002; font-size: 13px;
+    }
+    #toast.error { background: var(--danger); }
+
+    @media (max-width: 620px) {
+      body { padding: 16px 12px 40px; }
+      .action { display: block; }
+      .action .buttons { margin-top: 12px; }
+      .bar-row { grid-template-columns: 90px 1fr 36px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">B</div>
+      <div>
+        <h1>The Bouncer</h1>
+        <p class="subtitle">Email gatekeeper · risky actions wait for your approval</p>
+      </div>
+    </div>
+    <div class="buttons">
+      <button id="scan-button">Scan inbox</button>
+      <button id="digest-button" class="secondary">Send daily digest</button>
+      <button id="secret-game-button" class="secondary" hidden aria-expanded="false">Secret game</button>
+      <button id="refresh-button" class="secondary">Refresh</button>
+    </div>
+  </header>
+
+  <p id="notice" class="notice" role="status">Actions are shown for review before they run. Messages are never deleted.</p>
+
+  <section id="secret-game" class="panel" hidden aria-labelledby="secret-game-title">
+    <div class="panel-head"><h2 id="secret-game-title">A little break: Tic-Tac-Toe</h2></div>
+    <div class="panel-body">
+      <p id="game-status" class="muted game-status" aria-live="polite">Your turn — you are X.</p>
+      <div class="game-board" role="group" aria-label="Tic-Tac-Toe board">
+        <button class="game-cell" data-cell="0" aria-label="Empty square 1"></button>
+        <button class="game-cell" data-cell="1" aria-label="Empty square 2"></button>
+        <button class="game-cell" data-cell="2" aria-label="Empty square 3"></button>
+        <button class="game-cell" data-cell="3" aria-label="Empty square 4"></button>
+        <button class="game-cell" data-cell="4" aria-label="Empty square 5"></button>
+        <button class="game-cell" data-cell="5" aria-label="Empty square 6"></button>
+        <button class="game-cell" data-cell="6" aria-label="Empty square 7"></button>
+        <button class="game-cell" data-cell="7" aria-label="Empty square 8"></button>
+        <button class="game-cell" data-cell="8" aria-label="Empty square 9"></button>
+      </div>
+      <div style="text-align:center"><button id="game-reset" class="secondary">Play again</button></div>
+    </div>
+  </section>
+
+  <section class="tiles" id="stats" aria-live="polite"></section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <div class="panel-head"><h2>Emails by category</h2><span id="chart-total"></span></div>
+      <div class="panel-body"><div class="bars" id="category-chart"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Risk level</h2><span>Recent emails</span></div>
+      <div class="panel-body">
+        <div class="stack" id="risk-stack" aria-hidden="true"></div>
+        <div class="legend" id="risk-legend"></div>
+      </div>
+    </div>
+  </section>
+
+  <h2 class="section-title">Spam and phishing <span class="muted" style="font-weight:400;font-size:13px">· shown here, never moved to Spam</span></h2>
+  <div class="panel table-wrap">
+    <table>
+      <thead><tr><th>Category</th><th>Sender</th><th>Subject</th><th>Risk</th><th>Why flagged</th></tr></thead>
+      <tbody id="flagged"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2 class="section-title">Waiting for your approval</h2>
+  <section id="pending" class="panel" aria-live="polite"><p class="muted" style="padding:16px 18px;margin:0">Loading…</p></section>
+
+  <h2 class="section-title">Recently scanned email</h2>
+  <div class="panel table-wrap">
+    <table>
+      <thead><tr><th>Category</th><th>Sender</th><th>Subject</th><th>Risk</th><th>Reason</th></tr></thead>
+      <tbody id="emails"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2 class="section-title">Action history</h2>
+  <div class="panel table-wrap">
+    <table>
+      <thead><tr><th>Action</th><th>Risk</th><th>Details</th><th>Status</th><th>Created (UTC)</th></tr></thead>
+      <tbody id="history"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<script>
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const CATEGORIES = ['scam','phishing','newsletter','recruiter','transactional','personal','unknown'];
+  const RISK_COLORS = {low:'#15803d', medium:'#b45309', high:'#b42318'};
+  const STATUS_LABEL = {pending:'Waiting for you', approved:'Approved, running', done:'Completed', rejected:'Rejected', failed:'Failed'};
+  const STATUS_COLOR = {pending:'#b45309', approved:'#2456d6', done:'#15803d', rejected:'#667085', failed:'#b42318'};
+  const gameBoard = Array(9).fill('');
+  let gameFinished = false;
+
+  const category = value => {
+    const safe = CATEGORIES.includes(value) ? value : 'unknown';
+    return `<span class="tag">${esc(safe)}</span>`;
+  };
+  const risk = value => {
+    const safe = ['low','medium','high'].includes(value) ? value : 'low';
+    return `<span class="tag ${safe}">${esc(safe)} risk</span>`;
+  };
+  const toast = (message, error=false) => {
+    const el = document.getElementById('toast');
+    el.textContent = message;
+    el.classList.toggle('error', error);
+    el.style.display = 'block';
+    window.setTimeout(() => { el.style.display = 'none'; }, 6000);
+  };
+  async function api(url, options={}) {
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || `Request failed (${response.status}).`);
+    return data;
+  }
+
+  // Animated horizontal bar chart built from plain HTML (no libraries).
+  function drawBars(container, entries, colorFor) {
+    const total = entries.reduce((sum, [, n]) => sum + n, 0);
+    if (!total) { container.innerHTML = '<div class="empty">No emails scanned yet. Click “Scan inbox”.</div>'; return; }
+    const max = Math.max(...entries.map(([, n]) => n));
+    container.innerHTML = entries.map(([name, n]) => `
+      <div class="bar-row">
+        <div class="bar-name">${esc(name)}</div>
+        <div class="bar-track"><div class="bar-fill" data-w="${(n / max) * 100}" style="background:${colorFor(name)}"></div></div>
+        <div class="bar-value">${esc(n)}</div>
+      </div>`).join('');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      container.querySelectorAll('.bar-fill').forEach(el => { el.style.width = el.dataset.w + '%'; });
+    }));
+  }
+
+  async function loadStats() {
+    const data = await api('/api/stats');
+    const threats = (data.categories.scam || 0) + (data.categories.phishing || 0);
+    const tiles = [
+      [data.emails_scanned, 'Emails scanned', ''],
+      [data.pending, 'Waiting for your approval', data.pending ? 'warn' : 'good'],
+      [data.senders_blocked, 'Sender filters created', ''],
+      [threats, 'Scam or phishing flagged', threats ? 'danger' : 'good']
+    ];
+    document.getElementById('stats').innerHTML = tiles.map(([number, label, tone]) =>
+      `<div class="tile ${tone}"><div class="figure">${esc(number)}</div><div class="label">${esc(label)}</div></div>`
+    ).join('');
+
+    const counts = data.categories || {};
+    const entries = CATEGORIES.map(c => [c, counts[c] || 0]).filter(([, n]) => n > 0)
+      .sort((a, b) => b[1] - a[1]);
+    document.getElementById('chart-total').textContent = `${data.emails_scanned} total`;
+    drawBars(document.getElementById('category-chart'), entries, () => '#2456d6');
+  }
+
+  async function loadEmails() {
+    const items = await api('/api/emails?limit=50');
+    const tally = {low:0, medium:0, high:0};
+    items.forEach(e => { if (e.risk in tally) tally[e.risk] += 1; });
+    const total = items.length;
+
+    // Risk stacked bar and legend
+    const stack = document.getElementById('risk-stack');
+    const legend = document.getElementById('risk-legend');
+    if (!total) {
+      stack.innerHTML = '';
+      legend.innerHTML = '<div class="empty">No risk data yet.</div>';
+    } else {
+      stack.innerHTML = ['low','medium','high'].map(level =>
+        `<span style="width:0;background:${RISK_COLORS[level]}" data-w="${tally[level] / total * 100}"></span>`).join('');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        stack.querySelectorAll('span').forEach(el => { el.style.width = el.dataset.w + '%'; });
+      }));
+      legend.innerHTML = ['low','medium','high'].map(level => `
+        <div class="legend-row">
+          <span class="legend-key"><span class="dot" style="background:${RISK_COLORS[level]}"></span>${esc(level[0].toUpperCase() + level.slice(1))}</span>
+          <span class="legend-val">${tally[level]} <span class="muted">(${Math.round(tally[level] / total * 100)}%)</span></span>
+        </div>`).join('');
+    }
+
+    const flagged = items.filter(e => ['scam','phishing'].includes(e.category) || e.risk === 'high');
+    document.getElementById('flagged').innerHTML = flagged.map(email =>
+      `<tr><td>${category(email.category)}</td>
+      <td>${esc(email.sender_name)}<br><span class="muted">${esc(email.sender_email)}</span></td>
+      <td>${esc(email.subject)}</td><td>${risk(email.risk)}</td>
+      <td>${esc(email.reason)}</td></tr>`
+    ).join('') || '<tr><td colspan="5" class="muted">No spam or phishing found in recent email.</td></tr>';
+
+    document.getElementById('emails').innerHTML = items.map(email =>
+      `<tr><td>${category(email.category)}</td>
+      <td>${esc(email.sender_name)}<br><span class="muted">${esc(email.sender_email)}</span></td>
+      <td>${esc(email.subject)}</td><td>${risk(email.risk)}</td>
+      <td>${esc(email.reason)} <span class="muted">(${esc(email.decided_by)})</span></td></tr>`
+    ).join('') || '<tr><td colspan="5" class="muted">No email scanned yet. Click “Scan inbox”.</td></tr>';
+  }
+
+  async function loadActions() {
+    const [pending, history] = await Promise.all([
+      api('/api/actions?status=pending'),
+      api('/api/actions?status=all')
+    ]);
+    document.getElementById('pending').innerHTML = pending.map(action => {
+      const preview = action.preview || {};
+      const body = preview.reply_body ? `<div class="preview"><b>Draft reply</b>\n${esc(preview.reply_body)}</div>` : '';
+      return `<article class="action"><div class="action-main">
+        <div>${risk(action.risk)}<span class="tag">${esc(action.type.replaceAll('_',' ').toLowerCase())}</span></div>
+        <div class="action-title">${esc(preview[action.type] || 'Review the proposed action.')}</div>
+        <div class="muted">${esc(action.reason)}</div>${body}
+        <div class="muted" style="margin-top:6px">Nothing runs until you approve it.</div>
+        </div><div class="buttons">
+          <button class="approve" data-decision="approve" data-id="${esc(action.id)}">Approve</button>
+          <button class="reject" data-decision="reject" data-id="${esc(action.id)}">Reject</button>
+        </div></article>`;
+    }).join('') || '<p class="muted" style="padding:16px 18px;margin:0">Nothing is waiting for approval.</p>';
+
+    document.getElementById('history').innerHTML = history.map(action =>
+      `<tr><td>${esc(action.type.replaceAll('_',' ').toLowerCase())}</td><td>${risk(action.risk)}</td>
+      <td>${esc((action.preview || {})[action.type] || '—')}</td>
+      <td><span class="status ${esc(action.status)}">${esc(STATUS_LABEL[action.status] || action.status)}</span>${action.result_note ? `<br><span class="muted">${esc(action.result_note)}</span>` : ''}</td>
+      <td>${esc(action.created_at)}</td></tr>`
+    ).join('') || '<tr><td colspan="5" class="muted">No actions yet.</td></tr>';
+  }
+
+  async function loadSecretGame() {
+    const data = await api('/api/secret-game');
+    document.getElementById('secret-game-button').hidden = !data.unlocked;
+  }
+
+  function gameWinner() {
+    const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    for (const [first, second, third] of lines) {
+      if (gameBoard[first] && gameBoard[first] === gameBoard[second] && gameBoard[first] === gameBoard[third]) {
+        return gameBoard[first];
+      }
+    }
+    return '';
+  }
+
+  function renderGame() {
+    document.querySelectorAll('.game-cell').forEach((cell, index) => {
+      cell.textContent = gameBoard[index];
+      cell.disabled = gameFinished || Boolean(gameBoard[index]);
+      cell.setAttribute('aria-label', `${gameBoard[index] || 'Empty'} square ${index + 1}`);
+    });
+  }
+
+  function finishGame(message) {
+    gameFinished = true;
+    document.getElementById('game-status').textContent = message;
+    renderGame();
+  }
+
+  function playGame(event) {
+    const cell = event.target.closest('button[data-cell]');
+    if (!cell || gameFinished) return;
+    const index = Number(cell.dataset.cell);
+    if (gameBoard[index]) return;
+    gameBoard[index] = 'X';
+    const winner = gameWinner();
+    if (winner) return finishGame('You win! Press Play again for another round.');
+    if (gameBoard.every(Boolean)) return finishGame('It’s a tie! Press Play again to play once more.');
+    const choices = gameBoard.map((mark, position) => mark ? -1 : position).filter(position => position >= 0);
+    gameBoard[choices[Math.floor(Math.random() * choices.length)]] = 'O';
+    const computerWinner = gameWinner();
+    if (computerWinner) return finishGame('The computer wins this round. Press Play again to try again.');
+    if (gameBoard.every(Boolean)) return finishGame('It’s a tie! Press Play again to play once more.');
+    document.getElementById('game-status').textContent = 'Your turn — you are X.';
+    renderGame();
+  }
+
+  function resetGame() {
+    gameBoard.fill('');
+    gameFinished = false;
+    document.getElementById('game-status').textContent = 'Your turn — you are X.';
+    renderGame();
+  }
+
+  async function refresh() {
+    try { await Promise.all([loadStats(), loadEmails(), loadActions(), loadSecretGame()]); }
+    catch (error) { toast(error.message, true); }
+  }
+  async function decide(id, decision) {
+    try {
+      const action = await api(`/api/actions/${id}`);
+      const preview = action.preview || {};
+      const detail = preview.reply_body ? `\n\nDraft:\n${preview.reply_body}` : '';
+      if (!window.confirm(`${preview[action.type] || 'Review this action.'}${detail}\n\n${decision === 'approve' ? 'Run this action?' : 'Reject this action?'}`)) return;
+      const result = await api(`/api/actions/${id}/${decision}`, {method:'POST'});
+      toast(result.result || `Action ${result.status}.`, !result.ok && decision === 'approve');
+      await refresh();
+    } catch (error) { toast(error.message, true); }
+  }
+  document.getElementById('pending').addEventListener('click', event => {
+    const button = event.target.closest('button[data-decision]');
+    if (button) decide(button.dataset.id, button.dataset.decision);
+  });
+  document.getElementById('scan-button').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const result = await api('/api/scan', {method:'POST'});
+      toast(`Scan complete: ${result.new} new, ${result.pending_approval} waiting for approval, ${result.auto_archived} auto-archived.`);
+      await refresh();
+    } catch (error) { toast(error.message, true); }
+    finally { button.disabled = false; }
+  });
+  document.getElementById('digest-button').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try { toast((await api('/api/digest', {method:'POST'})).result); }
+    catch (error) { toast(error.message, true); }
+    finally { button.disabled = false; }
+  });
+  document.getElementById('refresh-button').addEventListener('click', refresh);
+  document.getElementById('secret-game-button').addEventListener('click', event => {
+    const panel = document.getElementById('secret-game');
+    panel.hidden = !panel.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) {
+      resetGame();
+      panel.scrollIntoView({behavior:'smooth', block:'start'});
+    }
+  });
+  document.querySelector('.game-board').addEventListener('click', playGame);
+  document.getElementById('game-reset').addEventListener('click', resetGame);
+  refresh();
+  setInterval(refresh, 60000);
+</script>
+</body>
+</html>
