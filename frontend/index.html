@@ -85,6 +85,12 @@
     .panel-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
     .panel-head span { color: var(--muted); font-size: 12px; }
     .panel-body { padding: 8px 18px 18px; }
+    .schedule-form { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+    .schedule-form label { display: grid; gap: 5px; font-weight: 550; }
+    .schedule-form input {
+      min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+      color: var(--text); font: inherit;
+    }
 
     /* Bar chart */
     .bars { display: grid; gap: 12px; margin-top: 8px; }
@@ -187,6 +193,21 @@
 
   <p id="notice" class="notice" role="status">Actions are shown for review before they run. Messages are never deleted.</p>
 
+  <section class="panel" aria-labelledby="digest-schedule-title">
+    <div class="panel-head">
+      <h2 id="digest-schedule-title">Daily digest schedule</h2>
+      <span id="digest-timezone"></span>
+    </div>
+    <div class="panel-body">
+      <form id="digest-schedule-form" class="schedule-form">
+        <label for="digest-time">Send every day at
+          <input id="digest-time" name="time" type="time" step="60" required>
+        </label>
+        <button id="save-digest-schedule" type="submit">Save time</button>
+      </form>
+    </div>
+  </section>
+
   <section id="secret-game" class="panel" hidden aria-labelledby="secret-game-title">
     <div class="panel-head"><h2 id="secret-game-title">A little break: Tic-Tac-Toe</h2></div>
     <div class="panel-body">
@@ -259,6 +280,7 @@
   const STATUS_COLOR = {pending:'#b45309', approved:'#2456d6', done:'#15803d', rejected:'#667085', failed:'#b42318'};
   const gameBoard = Array(9).fill('');
   let gameFinished = false;
+  let pendingActionAnchorHandled = false;
 
   const category = value => {
     const safe = CATEGORIES.includes(value) ? value : 'unknown';
@@ -367,7 +389,7 @@
     document.getElementById('pending').innerHTML = pending.map(action => {
       const preview = action.preview || {};
       const body = preview.reply_body ? `<div class="preview"><b>Draft reply</b>\n${esc(preview.reply_body)}</div>` : '';
-      return `<article class="action"><div class="action-main">
+      return `<article class="action" id="pending-action-${esc(action.id)}" tabindex="-1"><div class="action-main">
         <div>${risk(action.risk)}<span class="tag">${esc(action.type.replaceAll('_',' ').toLowerCase())}</span></div>
         <div class="action-title">${esc(preview[action.type] || 'Review the proposed action.')}</div>
         <div class="muted">${esc(action.reason)}</div>${body}
@@ -377,6 +399,14 @@
           <button class="reject" data-decision="reject" data-id="${esc(action.id)}">Reject</button>
         </div></article>`;
     }).join('') || '<p class="muted" style="padding:16px 18px;margin:0">Nothing is waiting for approval.</p>';
+    if (!pendingActionAnchorHandled && window.location.hash.startsWith('#pending-action-')) {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (target) {
+        target.scrollIntoView({behavior:'smooth', block:'center'});
+        target.focus({preventScroll:true});
+        pendingActionAnchorHandled = true;
+      }
+    }
 
     document.getElementById('history').innerHTML = history.map(action =>
       `<tr><td>${esc(action.type.replaceAll('_',' ').toLowerCase())}</td><td>${risk(action.risk)}</td>
@@ -389,6 +419,12 @@
   async function loadSecretGame() {
     const data = await api('/api/secret-game');
     document.getElementById('secret-game-button').hidden = !data.unlocked;
+  }
+
+  async function loadDigestSchedule() {
+    const schedule = await api('/api/settings/digest');
+    document.getElementById('digest-time').value = schedule.time;
+    document.getElementById('digest-timezone').textContent = `Timezone: ${schedule.timezone}`;
   }
 
   function gameWinner() {
@@ -476,6 +512,21 @@
     catch (error) { toast(error.message, true); }
     finally { button.disabled = false; }
   });
+  document.getElementById('digest-schedule-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = document.getElementById('save-digest-schedule');
+    button.disabled = true;
+    try {
+      const schedule = await api('/api/settings/digest', {
+        method:'PUT',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({time:document.getElementById('digest-time').value})
+      });
+      document.getElementById('digest-timezone').textContent = `Timezone: ${schedule.timezone}`;
+      toast(`Daily digest scheduled for ${schedule.time} (${schedule.timezone}).`);
+    } catch (error) { toast(error.message, true); }
+    finally { button.disabled = false; }
+  });
   document.getElementById('refresh-button').addEventListener('click', refresh);
   document.getElementById('secret-game-button').addEventListener('click', event => {
     const panel = document.getElementById('secret-game');
@@ -488,6 +539,7 @@
   });
   document.querySelector('.game-board').addEventListener('click', playGame);
   document.getElementById('game-reset').addEventListener('click', resetGame);
+  loadDigestSchedule().catch(error => toast(error.message, true));
   refresh();
   setInterval(refresh, 60000);
 </script>

@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import func, update
 
 from . import agent, digest
@@ -19,7 +20,7 @@ from .db import (
     init_db,
     utcnow,
 )
-from .scheduler import start_scheduler, stop_scheduler
+from .scheduler import get_digest_schedule, start_scheduler, stop_scheduler, update_digest_schedule
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,6 +43,10 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="The Bouncer — AI Email Gatekeeper", lifespan=lifespan)
 
 
+class DigestScheduleRequest(BaseModel):
+    time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
 @app.get("/", response_class=HTMLResponse)
 def dashboard():
     try:
@@ -49,6 +54,22 @@ def dashboard():
     except OSError as exc:
         log.error("Dashboard file unavailable (%s).", type(exc).__name__)
         raise HTTPException(status_code=500, detail="Dashboard is unavailable.") from exc
+
+
+@app.get("/api/settings/digest")
+def digest_schedule():
+    return get_digest_schedule()
+
+
+@app.put("/api/settings/digest")
+def update_digest_settings(settings: DigestScheduleRequest):
+    try:
+        return update_digest_schedule(settings.time)
+    except Exception as exc:
+        log.error("Digest schedule update failed (%s).", type(exc).__name__)
+        raise HTTPException(
+            status_code=500, detail="Could not update the daily digest schedule."
+        ) from exc
 
 
 @app.post("/api/scan")

@@ -66,9 +66,9 @@ python scripts\authorize.py
 uvicorn app.main:app --reload
 ```
 
-Open <http://127.0.0.1:8000>. Use **Scan inbox** to scan now. Scheduled scans run at the configured interval; the daily digest is sent at `DIGEST_HOUR` in `TIMEZONE`.
+Open <http://127.0.0.1:8000>. Use **Scan inbox** to scan now. The inbox is scanned automatically every 15 minutes by default. Set the daily digest time in the dashboard's **Daily digest schedule** panel; the selected time uses the `TIMEZONE` from `.env` and is saved across restarts.
 
-To change polling or digest settings, edit `.env` and restart the server:
+To change polling or timezone settings, edit `.env` and restart the server:
 
 ```dotenv
 POLL_MINUTES=15
@@ -76,6 +76,8 @@ DIGEST_HOUR=6
 TIMEZONE=America/Los_Angeles
 OWNER_NAME=Your Name
 ```
+
+`DIGEST_HOUR` provides the initial dashboard time (minute `00`) until a time is saved from the dashboard. The dashboard accepts 24-hour `HH:MM` times and updates the running scheduler immediately.
 
 Optional: set `AUTO_ARCHIVE_THREATS=true` to archive detected scams/phishing automatically. This only removes the message from Inbox; it does not delete it. It is `false` by default. Newsletter unsubscribes, sender filters, and replies are never auto-run.
 
@@ -92,12 +94,16 @@ Matching is case-insensitive and literal. The hidden game unlock is local to the
 
 - Recent message list with rule/LLM classification, risk, and reasons
 - Pending action cards with previews, approval/rejection controls, and reply draft preview
+- Daily digest schedule control with timezone display
+- Daily digest review links for pending actions; approvals and rejections still happen in the dashboard
 - Action history and classification/action statistics
 - Manual inbox scan and manual digest buttons
 
 ## API
 
 - `GET /api/stats`
+- `GET /api/settings/digest`
+- `PUT /api/settings/digest` (body: `{"time":"08:30"}`)
 - `GET /api/emails?limit=50`
 - `GET /api/actions?status=pending` (`status=all` shows history)
 - `GET /api/actions/{id}` (preview for one action)

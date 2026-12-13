@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app import agent, db, main
+from app import agent, db, digest, main, scheduler
 from app.db import Action, Email
 
 
@@ -124,4 +124,88 @@ def test_matching_email_unlocks_secret_game(tmp_path, monkeypatch):
         replies = session.query(Action).filter(Action.type == "SEND_REPLY").all()
         assert [reply.email_id for reply in replies] == ["reply-email"]
 
+    engine.dispose()
+
+
+def test_digest_schedule_can_be_changed_and_persists(tmp_path, monkeypatch):
+    engine = create_engine(
+        f"sqlite:///{(tmp_path / 'digest.db').as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    db.Base.metadata.create_all(engine)
+    test_sessions = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    monkeypatch.setattr(main, "SessionLocal", test_sessions)
+    monkeypatch.setattr(scheduler, "SessionLocal", test_sessions)
+    monkeypatch.setattr(main, "init_db", lambda: None)
+    monkeypatch.setattr(main, "start_scheduler", lambda: None)
+    monkeypatch.setattr(main, "stop_scheduler", lambda: None)
+
+    class FakeJob:
+        def __init__(self):
+            self.trigger = None
+
+        def reschedule(self, **kwargs):
+            self.trigger = kwargs
+
+    class FakeScheduler:
+        running = True
+
+        def __init__(self):
+            self.job = FakeJob()
+
+        def get_job(self, job_id):
+            return self.job if job_id == "daily-digest" else None
+
+    fake_scheduler = FakeScheduler()
+    monkeypatch.setattr(scheduler, "_scheduler", fake_scheduler)
+
+    with TestClient(main.app) as client:
+        assert client.get("/api/settings/digest").json()["time"] == f"{scheduler.DIGEST_HOUR:02d}:00"
+        response = client.put("/api/settings/digest", json={"time": "19:45"})
+        assert response.status_code == 200
+        assert response.json() == {"time": "19:45", "timezone": scheduler.TIMEZONE}
+        assert fake_scheduler.job.trigger == {"trigger": "cron", "hour": 19, "minute": 45}
+        assert client.get("/api/settings/digest").json()["time"] == "19:45"
+        assert client.put("/api/settings/digest", json={"time": "24:00"}).status_code == 422
+
+    monkeypatch.setattr(scheduler, "_scheduler", None)
+    assert scheduler.get_digest_schedule()["time"] == "19:45"
+    engine.dispose()
+
+
+def test_daily_digest_links_to_pending_dashboard_action(tmp_path, monkeypatch):
+    engine = create_engine(
+        f"sqlite:///{(tmp_path / 'digest-links.db').as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    db.Base.metadata.create_all(engine)
+    test_sessions = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(digest, "SessionLocal", test_sessions)
+
+    with test_sessions() as session:
+        session.add(Email(
+            id="pending-email",
+            sender_name="Sender <script>",
+            sender_email="sender@example.com",
+            subject="Please review",
+            category="newsletter",
+        ))
+        action = Action(
+            email_id="pending-email",
+            type="UNSUBSCRIBE",
+            payload={},
+            status="pending",
+        )
+        session.add(action)
+        session.commit()
+        action_id = action.id
+
+    html = digest.build_digest_html()
+
+    assert f"http://127.0.0.1:{digest.PORT}/#pending-action-{action_id}" in html
+    assert "Review in dashboard" in html
+    assert "Approve or reject it there." in html
+    assert "Sender &lt;script&gt;" in html
+    assert "<script>" not in html
     engine.dispose()
